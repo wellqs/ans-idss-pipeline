@@ -3,6 +3,10 @@
 Pipeline ELT que baixa os dados abertos da ANS, carrega no PostgreSQL e modela o
 IDSS (Índice de Desempenho da Saúde Suplementar) em camadas bronze, silver e gold.
 
+![Visão geral do painel Radar IDSS em 2012](docs/visao-geral.png)
+
+## Arquitetura
+
 ```mermaid
 flowchart LR
     A[CSVs da ANS] -->|Python| B[(bronze<br/>JSONB)]
@@ -11,6 +15,7 @@ flowchart LR
     D --> E{testes de<br/>qualidade}
     E -->|ok| F[commit]
     E -->|falha| G[rollback]
+    F --> H[painel Streamlit]
 ```
 
 ## Como executar
@@ -21,6 +26,15 @@ Requisito: Docker.
 docker compose run --build --rm pipeline
 docker compose exec db psql -U ans -d ans -c "SELECT * FROM gold.idss_por_ano ORDER BY 1"
 ```
+
+Para abrir o painel em <http://localhost:8501>, depois da primeira carga:
+
+```bash
+docker compose up -d --build dashboard
+```
+
+O painel, **Radar IDSS**, tem visão geral, mapa por estado, ficha de cada operadora e uma
+página sobre o efeito de ignorar as operadoras canceladas.
 
 Para usar arquivos já baixados em `data/raw`, acrescente `--sem-download`.
 
@@ -40,10 +54,17 @@ de 2012 que pude comparar caíram:
 
 - Em Medicina de Grupo, 153 das 269 operadoras avaliadas (57%) estavam fora da conta.
 - A ordem também mudou: Cooperativa Médica passou à frente de Cooperativa Odontológica.
+- Das 1.129 operadoras avaliadas em 2012, 470 (42%) estão canceladas hoje.
 - Em todo o histórico, 2.855 das 13.073 notas (22%) são de operadoras hoje canceladas.
 
 Carga de 29/12/2026. A coluna "só ativas" vem da versão anterior, feita com o cadastro de
 operadoras ativas disponível no início de 2026.
+
+O painel refaz a comparação com o cadastro atual, para todas as modalidades. Sem as canceladas,
+a média de 2012 subiria de 0,634 para 0,692. O efeito aparece em seis das sete modalidades. A
+exceção é Seguradora Especializada em Saúde, que tem só 12 operadoras e vai no sentido contrário.
+
+![Efeito das operadoras canceladas por modalidade em 2012](docs/quem-saiu.png)
 
 ## Decisões técnicas
 
@@ -66,7 +87,7 @@ operadoras ativas disponível no início de 2026.
 ## Testes
 
 ```bash
-pip install -e ".[dev]"
+pip install -e ".[dev]" -r dashboard/requirements.txt
 docker compose up -d db
 docker compose exec db createdb -U ans ans_test
 TEST_DATABASE_URL=postgresql://ans:ans@localhost:5433/ans_test pytest -v
@@ -76,3 +97,4 @@ Os testes apagam os schemas do banco indicado: use sempre um banco separado.
 No PowerShell, defina a variável antes: `$env:TEST_DATABASE_URL="..."`.
 
 Fonte: [Dados Abertos da ANS](https://dadosabertos.ans.gov.br/FTP/PDA/).
+Contorno dos estados simplificado a partir do CodeGeo, via click_that_hood.
